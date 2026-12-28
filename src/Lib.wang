@@ -1,0 +1,28 @@
+// Process-scoped SQLite in trusted Wang services.
+pub fn Open(path:string) -> bool {
+    return path!="" && Json.Type(Sys.SqlOpen(Json.FromString(path)))=="bool";
+}
+pub fn Batch(statement:string) -> bool {
+    return statement!="" && Json.Type(Sys.SqlBatch(Json.FromString(statement)))=="bool";
+}
+pub fn MigrateFirst(statement:string) -> bool {
+    return statement!="" && Json.Type(Sys.SqlMigration(Json.FromString(statement)))=="bool";
+}
+pub fn QueryJson(statement:string,args:json,jsonColumns:json) -> json {
+    if(statement=="" || Json.Type(args)!="array" || Json.Type(jsonColumns)!="array"){return Json.Null();}
+    let q=Json.Object();
+    Json.Set(q,"sql",Json.FromString(statement));
+    Json.Set(q,"args",args);
+    Json.Set(q,"json",jsonColumns);
+    return Sys.SqlQuery(q);
+}
+pub fn Query(statement:string,args:json) -> json {
+    return QueryJson(statement,args,Json.Array());
+}
+pub fn Backup(source:string,destination:string) -> bool {
+    if(source==""||destination==""||source==destination){return false;}
+    let paths=Json.Object();
+    Json.Set(paths,"key",Json.FromString(source));
+    Json.Set(paths,"value",Json.FromString(destination));
+    return Json.Type(Sys.SqlBackup(paths))=="bool";
+}

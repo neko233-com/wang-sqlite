@@ -1,0 +1,14 @@
+import "../src/Lib.wang" as db;
+fn main(){
+    Assert(db.Open(":memory:"));
+    Assert(db.MigrateFirst("CREATE TABLE notes(body TEXT);"));
+    Assert(db.MigrateFirst("CREATE TABLE notes(body TEXT);"));
+    let values=Json.Array();
+    Json.Push(values,Json.FromString("a'b"));
+    let rows=db.Query("INSERT INTO notes VALUES(?) RETURNING body",values);
+    AssertEq(Json.AsString(Json.Get(rows,"[0].body")),"a'b");
+    AssertEq(Json.Type(db.Query("bad sql",values)),"null");
+    AssertEq(Json.Type(db.Query("SELECT ?",Json.Object())),"null");
+    Assert(!db.Backup("",""));
+    Io.Println("sqlite ok");
+}
