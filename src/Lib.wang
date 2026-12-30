@@ -1,16 +1,50 @@
-// Process-scoped SQLite in trusted Wang services.
+// Process-scoped SQLite in trusted Wang VM services only.
+fn ValidText(value:string,limit:int32)->bool {
+    const raw=value.AsBytes();
+    if(raw.Len()<1 || raw.Len()>limit){return false;}
+    for i in 0..raw.Len(){if(raw[i]==0){return false;}}
+    return true;
+}
+fn TrueResult(value:json)->bool { return Json.Type(value)=="bool" && Json.AsBool(value); }
+fn ValidArgs(args:json)->bool {
+    if(Json.Type(args)!="array" || Json.Len(args)>1024){return false;}
+    var total:int64=0;
+    for i in 0..Json.Len(args) {
+        const value=Json.Get(args,"["+ToString(i)+"]");
+        const kind=Json.Type(value);
+        if(kind!="null" && kind!="bool" && kind!="int" && kind!="float" && kind!="string"){return false;}
+        if(kind=="int" && Json.Stringify(value)!=ToString(Json.AsI64(value))){return false;}
+        if(kind=="string"){
+            const size=Json.AsString(value).AsBytes().Len();
+            if(size>65536 || total+size>262144){return false;} total+=size;
+        }
+    }
+    return true;
+}
+fn ValidColumns(columns:json)->bool {
+    if(Json.Type(columns)!="array" || Json.Len(columns)>128){return false;}
+    const seen:Set<string> =Set.New();
+    for i in 0..Json.Len(columns){
+        const value=Json.Get(columns,"["+ToString(i)+"]");
+        if(Json.Type(value)!="string"){return false;}
+        const name=Json.AsString(value);
+        if(!ValidText(name,256) || seen.Has(name)){return false;}
+        seen.Add(name);
+    }
+    return true;
+}
 pub fn Open(path:string) -> bool {
-    return path!="" && Json.Type(Sys.SqlOpen(Json.FromString(path)))=="bool";
+    return ValidText(path,4096) && TrueResult(Sys.SqlOpen(Json.FromString(path)));
 }
 pub fn Batch(statement:string) -> bool {
-    return statement!="" && Json.Type(Sys.SqlBatch(Json.FromString(statement)))=="bool";
+    return ValidText(statement,65536) && TrueResult(Sys.SqlBatch(Json.FromString(statement)));
 }
 pub fn MigrateFirst(statement:string) -> bool {
-    return statement!="" && Json.Type(Sys.SqlMigration(Json.FromString(statement)))=="bool";
+    return ValidText(statement,65536) && TrueResult(Sys.SqlMigration(Json.FromString(statement)));
 }
 pub fn QueryJson(statement:string,args:json,jsonColumns:json) -> json {
-    if(statement=="" || Json.Type(args)!="array" || Json.Type(jsonColumns)!="array"){return Json.Null();}
-    let q=Json.Object();
+    if(!ValidText(statement,65536) || !ValidArgs(args) || !ValidColumns(jsonColumns)){return Json.Null();}
+    const q=Json.Object();
     Json.Set(q,"sql",Json.FromString(statement));
     Json.Set(q,"args",args);
     Json.Set(q,"json",jsonColumns);
@@ -19,10 +53,6 @@ pub fn QueryJson(statement:string,args:json,jsonColumns:json) -> json {
 pub fn Query(statement:string,args:json) -> json {
     return QueryJson(statement,args,Json.Array());
 }
-pub fn Backup(source:string,destination:string) -> bool {
-    if(source==""||destination==""||source==destination){return false;}
-    let paths=Json.Object();
-    Json.Set(paths,"key",Json.FromString(source));
-    Json.Set(paths,"value",Json.FromString(destination));
-    return Json.Type(Sys.SqlBackup(paths))=="bool";
-}
+// Explicitly unavailable: the current host backup primitive cannot prove
+// read-only existing source or no-replace destination custody. No IO here.
+pub fn Backup(source:string,destination:string) -> bool { return false; }
